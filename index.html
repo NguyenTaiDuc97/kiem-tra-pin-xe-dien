@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Kiểm tra pin xe điện</title>
+<meta name="claude:search" content="Trang đọc phần trăm pin xe điện qua adapter OBD ELM327, có chế độ giả lập. Người dùng chọn dòng xe, kết nối adapter và xem số pin lớn trên màn hình.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; text-align: center; max-width: 480px; margin: 0 auto; padding: 24px 16px; }
+  select, button { font-size: 17px; padding: 10px 14px; margin: 4px; }
+  #so { font-size: 84px; font-weight: 700; margin: 24px 0 8px; font-variant-numeric: tabular-nums; }
+  #tt { min-height: 3em; }
+  small { display: block; opacity: .7; margin-top: 24px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<h2>Kiểm tra pin xe điện</h2>
+<select id="xe" aria-label="Dòng xe"></select><br>
+<button id="that">Kết nối adapter OBD</button>
+<button id="gia">Chạy giả lập</button>
+<div id="so">-- %</div>
+<div id="tt">Chưa kết nối</div>
+<small>Kết nối thật cần Chrome hoặc Edge trên máy tính và adapter ELM327 loại USB hoặc Bluetooth đã ghép đôi (cổng serial). Chưa hỗ trợ iPhone, adapter Wi-Fi và Bluetooth LE.<br>
+Đọc mã OBD chuẩn 01 5B, chỉ đọc. Chưa dòng xe nào được thử thật: hãy so với % trên màn hình xe.</small>
+<script>
+const $ = id => document.getElementById(id);
+const DS_XE = ["VF 2 / Minio Green", "VF 3", "VF 5 / Herio Green", "VF 6", "VF 7", "VF 8 (2022-2026)",
+  "VF 8 (đời 2026)", "VF 9", "VF e34 / Nerio Green", "VF MPV 7 / Limo Green", "EC Van", "VF Wild", "Lạc Hồng 900 LX"];
+for (const t of ["Chọn dòng xe", ...DS_XE]) $("xe").add(new Option(t));
+
+let phien = 0;   // tăng lên mỗi lần đổi nguồn, để vòng đọc cũ tự dừng
+
+// Lấy % pin từ câu trả lời của ELM327 cho lệnh 015B
+function tachPin(traLoi) {
+  for (const dong of traLoi.toUpperCase().split(/[\r\n]+/)) {
+    const m = dong.replace(/\s/g, "").match(/^415B([0-9A-F]{2})/);
+    if (m) return parseInt(m[1], 16) * 100 / 255;
+  }
+  throw new Error("Xe không trả về dữ liệu pin: " + traLoi.trim());
+}
+
+function hien(pin, ghiChu) {
+  $("so").textContent = pin === null ? "-- %" : pin.toFixed(1) + " %";
+  $("tt").textContent = ghiChu;
+}
+
+const nghi = ms => new Promise(r => setTimeout(r, ms));
+
+async function vongDoc(gui, ten, id) {
+  while (id === phien) {
+    try {
+      const pin = tachPin(await gui("015B"));
+      if (id === phien) hien(pin, ten + "Cập nhật lúc " + new Date().toLocaleTimeString("vi-VN"));
+    } catch (e) {
+      if (id === phien) hien(null, e.message);
+    }
+    await nghi(2000);
+  }
+}
+
+$("gia").onclick = () => {
+  let a = 0xC8;
+  vongDoc(async () => "41 5B " + (a > 0 ? a-- : 0).toString(16).padStart(2, "0"), "GIẢ LẬP, không phải số của xe thật. ", ++phien);
+};
+
+let cong = null, doc = null, ghi = null;
+
+// Gửi một lệnh, đọc tới dấu nhắc ">"
+async function guiSerial(lenh) {
+  await ghi.write(new TextEncoder().encode(lenh + "\r"));
+  let chu = "";
+  const hetGio = setTimeout(() => dong(), 8000);
+  try {
+    while (!chu.includes(">")) {
+      const { value, done } = await doc.read();
+      if (done) throw new Error("Adapter không trả lời, hãy kết nối lại");
+      chu += new TextDecoder().decode(value);
+    }
+  } finally {
+    clearTimeout(hetGio);
+  }
+  return chu.replace(">", "");
+}
+
+async function dong() {
+  const c = cong, d = doc, g = ghi;
+  cong = doc = ghi = null;
+  try { await d?.cancel(); d?.releaseLock(); g?.releaseLock(); await c?.close(); } catch (e) {}
+}
+
+$("that").onclick = async () => {
+  const id = ++phien;
+  if (!navigator.serial) return hien(null, "Trình duyệt này không hỗ trợ kết nối adapter. Dùng Chrome hoặc Edge trên máy tính.");
+  try {
+    await dong();
+    cong = await navigator.serial.requestPort();
+    await cong.open({ baudRate: 38400 });
+    doc = cong.readable.getReader();
+    ghi = cong.writable.getWriter();
+    hien(null, "Đang khởi tạo adapter...");
+    for (const l of ["ATZ", "ATE0", "ATL0", "ATH0", "ATSP0"]) await guiSerial(l);
+    vongDoc(guiSerial, "", id);
+  } catch (e) {
+    await dong();
+    hien(null, "Không kết nối được: " + e.message + (window !== top ? " (Link xem thử này không cho dùng cổng kết nối, hãy mở file index.html trực tiếp bằng Chrome.)" : ""));
+  }
+};
+</script>
+</body>
+</html>
