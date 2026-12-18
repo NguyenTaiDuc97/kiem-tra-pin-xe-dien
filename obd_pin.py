@@ -11,9 +11,25 @@ Mặc định đọc PID chuẩn 01 5B. Nếu xe không hỗ trợ, cần địa
 của hãng:  --header 7E4 --did XXXX --byte 0 --so-byte 1 --he-so 0.5
 """
 import argparse
+import json
+import pathlib
 import re
 import sys
 import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+
+FILE_XE = pathlib.Path(__file__).with_name("xe.json")
+CAU_HINH = ("header", "did", "byte", "so_byte", "he_so", "bu")
+
+
+def doc_ds_xe():
+    try:
+        return json.loads(FILE_XE.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        sys.exit(f"Lỗi đọc {FILE_XE.name}: {e}")
 
 
 class LoiOBD(Exception):
@@ -127,27 +143,76 @@ def doc_pin(xe, a):
     return pin
 
 
-def chay_cua_so(xe, a):
-    import tkinter as tk
+TRANG = """<!DOCTYPE html><meta charset="utf-8"><title>Kiểm tra pin xe điện</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="font-family:sans-serif;text-align:center;padding:24px">
+<h3>__TIEU_DE__</h3>
+<select id="xe" style="font-size:18px"></select>
+<div id="so" style="font-size:96px;font-weight:bold;margin:24px">-- %</div>
+<div id="tt">Đang đọc...</div>
+<script>
+const xe = document.getElementById("xe"), so = document.getElementById("so"), tt = document.getElementById("tt");
+for (const t of ["", ...__DS_XE__]) xe.add(new Option(t || "Chọn dòng xe", t));
+xe.value = __XE__;
+xe.onchange = () => { so.textContent = "-- %"; };
+async function doc() {
+  try {
+    const d = await (await fetch("/pin?xe=" + encodeURIComponent(xe.value))).json();
+    so.textContent = d.loi ? "-- %" : d.pin.toFixed(1) + " %";
+    tt.textContent = d.loi || "Cập nhật lúc " + new Date().toLocaleTimeString("vi-VN");
+  } catch (e) {
+    so.textContent = "-- %";
+    tt.textContent = "Mất kết nối với chương trình";
+  }
+  setTimeout(doc, 2000);
+}
+doc();
+</script>"""
 
-    cua_so = tk.Tk()
-    cua_so.title("Kiểm tra pin xe điện" + (" (GIẢ LẬP)" if a.gia_lap else ""))
-    so = tk.Label(cua_so, text="-- %", font=("Helvetica", 96, "bold"), width=6)
-    so.pack(padx=20, pady=10)
-    trang_thai = tk.Label(cua_so, text="Đang đọc...", wraplength=420)
-    trang_thai.pack(pady=(0, 16))
 
-    def cap_nhat():
-        try:
-            so.config(text=f"{doc_pin(xe, a):.1f} %")
-            trang_thai.config(text="Cập nhật lúc " + time.strftime("%H:%M:%S"))
-        except Exception as e:  # mất kết nối: báo lỗi, không để số cũ
-            so.config(text="-- %")
-            trang_thai.config(text=str(e))
-        cua_so.after(2000, cap_nhat)
+def chay_web(xe, a, ds_xe):
+    """Màn hình hiển thị chạy trên trình duyệt, chỉ mở cho chính máy này."""
+    goc = {k: getattr(a, k) for k in CAU_HINH}
+    dang_chon = [a.xe or ""]
+    trang = (TRANG.replace("__TIEU_DE__", "GIẢ LẬP - số không phải của xe thật" if a.gia_lap else "Phần trăm pin")
+             .replace("__DS_XE__", json.dumps(list(ds_xe), ensure_ascii=False))
+             .replace("__XE__", json.dumps(a.xe or "", ensure_ascii=False)))
 
-    cua_so.after(200, cap_nhat)
-    cua_so.mainloop()
+    class XuLy(BaseHTTPRequestHandler):
+        def do_GET(self):
+            url = urlsplit(self.path)
+            if url.path == "/":
+                self.tra("text/html", trang)
+            elif url.path == "/pin":
+                ten = parse_qs(url.query).get("xe", [""])[0]
+                try:
+                    if ten != dang_chon[0] and (not ten or ten in ds_xe):
+                        for k in CAU_HINH:
+                            setattr(a, k, ds_xe[ten][k] if ten else goc[k])
+                        khoi_tao(xe, a.header)
+                        dang_chon[0] = ten
+                    kq = {"pin": doc_pin(xe, a)}
+                except Exception as e:  # mất kết nối: báo lỗi, không để số cũ
+                    kq = {"loi": str(e)}
+                self.tra("application/json", json.dumps(kq))
+            else:
+                self.send_error(404)
+
+        def tra(self, loai, noi_dung):
+            self.send_response(200)
+            self.send_header("Content-Type", loai + "; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(noi_dung.encode("utf-8"))
+
+        def log_message(self, *args):
+            pass
+
+    may_chu = HTTPServer(("127.0.0.1", a.cong_web), XuLy)
+    dia_chi = f"http://127.0.0.1:{a.cong_web}"
+    print(f"Mở {dia_chi} (Ctrl+C để thoát)", flush=True)
+    if not a.khong_mo:
+        webbrowser.open(dia_chi)
+    may_chu.serve_forever()
 
 
 def main():
@@ -155,7 +220,9 @@ def main():
     p.add_argument("--cong", help="cổng serial hoặc socket://ip:port")
     p.add_argument("--baud", type=int, default=38400)
     p.add_argument("--gia-lap", action="store_true", help="chạy thử không cần xe")
-    p.add_argument("--cua-so", action="store_true", help="hiện cửa sổ số lớn")
+    p.add_argument("--web", action="store_true", help="hiện số lớn trên trình duyệt")
+    p.add_argument("--cong-web", type=int, default=8765)
+    p.add_argument("--khong-mo", action="store_true", help="không tự mở trình duyệt")
     p.add_argument("--mot-lan", action="store_true", help="đọc một lần rồi thoát")
     p.add_argument("--header", help="địa chỉ CAN của BMS, ví dụ 7E4")
     p.add_argument("--did", help="DID UDS của hãng, 4 ký tự hex")
@@ -163,7 +230,20 @@ def main():
     p.add_argument("--so-byte", type=int, default=1)
     p.add_argument("--he-so", type=float, default=1.0)
     p.add_argument("--bu", type=float, default=0.0)
+    p.add_argument("--xe", help="dòng xe, xem --ds-xe")
+    p.add_argument("--ds-xe", action="store_true", help="liệt kê các dòng xe")
     a = p.parse_args()
+    ds_xe = doc_ds_xe()
+    if a.ds_xe:
+        for ten, c in ds_xe.items():
+            print(f"{ten:28}{'đã thử xe thật' if c['da_thu_xe_that'] else 'chưa thử'}")
+        return
+    if a.xe:
+        if a.xe not in ds_xe:
+            p.error("không có dòng xe này, xem --ds-xe")
+        # tham số gõ tay vẫn được ưu tiên hơn cấu hình trong xe.json
+        p.set_defaults(**{k: ds_xe[a.xe][k] for k in CAU_HINH})
+        a = p.parse_args()
     if not (a.cong or a.gia_lap):
         p.error("cần --cong <cổng> hoặc --gia-lap")
     if a.did and not re.fullmatch(r"[0-9A-Fa-f]{4}", a.did):
@@ -175,8 +255,8 @@ def main():
         if not a.did and not ho_tro_5b(xe):
             print("Cảnh báo: xe không khai báo hỗ trợ PID 01 5B, vẫn thử đọc.",
                   file=sys.stderr)
-        if a.cua_so:
-            chay_cua_so(xe, a)
+        if a.web:
+            chay_web(xe, a, ds_xe)
             return
         while True:
             print(f"{time.strftime('%H:%M:%S')}  Pin: {doc_pin(xe, a):.1f} %", flush=True)
