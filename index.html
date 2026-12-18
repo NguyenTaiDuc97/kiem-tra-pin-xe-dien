@@ -1,111 +1,654 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="utf-8">
-<title>Kiểm tra pin xe điện</title>
-<meta name="claude:search" content="Trang đọc phần trăm pin xe điện qua adapter OBD ELM327, có chế độ giả lập. Người dùng chọn dòng xe, kết nối adapter và xem số pin lớn trên màn hình.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; text-align: center; max-width: 480px; margin: 0 auto; padding: 24px 16px; }
-  select, button { font-size: 17px; padding: 10px 14px; margin: 4px; }
-  #so { font-size: 84px; font-weight: 700; margin: 24px 0 8px; font-variant-numeric: tabular-nums; }
-  #tt { min-height: 3em; }
-  small { display: block; opacity: .7; margin-top: 24px; line-height: 1.5; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kiểm tra pin xe điện — Chẩn đoán OBD-II / UDS &amp; Ước tính SoH VinFast</title>
+  <meta name="description" content="Ứng dụng web kiểm tra sức khỏe pin xe điện VinFast qua adapter OBD ELM327 (USB, Bluetooth BLE, Wi-Fi), dò mã BMS UDS an toàn chỉ đọc, tính độ chai pin SoH và chi phí sạc.">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<h2>Kiểm tra pin xe điện</h2>
-<select id="xe" aria-label="Dòng xe"></select><br>
-<button id="that">Kết nối adapter OBD</button>
-<button id="gia">Chạy giả lập</button>
-<div id="so">-- %</div>
-<div id="tt">Chưa kết nối</div>
-<small>Kết nối thật cần Chrome hoặc Edge trên máy tính và adapter ELM327 loại USB hoặc Bluetooth đã ghép đôi (cổng serial). Chưa hỗ trợ iPhone, adapter Wi-Fi và Bluetooth LE.<br>
-Đọc mã OBD chuẩn 01 5B, chỉ đọc. Chưa dòng xe nào được thử thật: hãy so với % trên màn hình xe.</small>
-<script>
-const $ = id => document.getElementById(id);
-const DS_XE = ["VF 2 / Minio Green", "VF 3", "VF 5 / Herio Green", "VF 6", "VF 7", "VF 8 (2022-2026)",
-  "VF 8 (đời 2026)", "VF 9", "VF e34 / Nerio Green", "VF MPV 7 / Limo Green", "EC Van", "VF Wild", "Lạc Hồng 900 LX"];
-for (const t of ["Chọn dòng xe", ...DS_XE]) $("xe").add(new Option(t));
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="16" height="10" rx="2"/>
+            <line x1="22" y1="11" x2="22" y2="13"/>
+            <polyline points="11 9 8 12 11 12 9 15"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Kiểm tra pin xe điện</h1>
+          <span class="brand-sub">OBD-II / UDS BMS · Chỉ đọc an toàn</span>
+        </div>
+      </div>
 
-let phien = 0;   // tăng lên mỗi lần đổi nguồn, để vòng đọc cũ tự dừng
+      <div class="header-actions">
+        <div class="vehicle-select-wrap">
+          <select id="vehicleSelect" class="select-control" aria-label="Chọn dòng xe VinFast"></select>
+          <span id="vehicleStatusBadge" class="badge badge-warn">Chưa xác thực xe thật</span>
+        </div>
+        <button id="themeToggle" class="btn icon-btn" type="button" title="Chuyển giao diện Sáng / Tối" aria-label="Chuyển giao diện Sáng / Tối">
+          <svg id="themeIconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
 
-// Lấy % pin từ câu trả lời của ELM327 cho lệnh 015B
-function tachPin(traLoi) {
-  for (const dong of traLoi.toUpperCase().split(/[\r\n]+/)) {
-    const m = dong.replace(/\s/g, "").match(/^415B([0-9A-F]{2})/);
-    if (m) return parseInt(m[1], 16) * 100 / 255;
-  }
-  throw new Error("Xe không trả về dữ liệu pin: " + traLoi.trim());
-}
+  <nav class="nav-bar" aria-label="Điều hướng chính">
+    <div class="nav-inner" role="tablist">
+      <button class="nav-tab active" role="tab" aria-selected="true" data-tab="tab-dashboard" id="nav-dashboard" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+        Giám sát Pin
+      </button>
+      <button class="nav-tab" role="tab" aria-selected="false" data-tab="tab-scanner" id="nav-scanner" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        Dò mã OBD &amp; Nạp STP
+      </button>
+      <button class="nav-tab" role="tab" aria-selected="false" data-tab="tab-calculator" id="nav-calculator" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="10" y2="10"/><line x1="14" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="10" y2="14"/><line x1="14" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
+        Ước tính Pin &amp; Sạc (Không cần OBD)
+      </button>
+      <button class="nav-tab" role="tab" aria-selected="false" data-tab="tab-guide" id="nav-guide" type="button">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        Hướng dẫn &amp; Bảng xe
+      </button>
+    </div>
+  </nav>
 
-function hien(pin, ghiChu) {
-  $("so").textContent = pin === null ? "-- %" : pin.toFixed(1) + " %";
-  $("tt").textContent = ghiChu;
-}
+  <main class="container">
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="tab-panel active" role="tabpanel">
+      <div class="connect-bar">
+        <div class="connect-buttons">
+          <button id="btnSerial" class="btn btn-primary" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v10"/><path d="m18 8-6 6-6-6"/><path d="M4 20h16"/></svg>
+            USB / BT Serial
+          </button>
+          <button id="btnBle" class="btn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/></svg>
+            Bluetooth BLE
+          </button>
+          <button id="btnBridge" class="btn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+            Wi-Fi / Python Bridge
+          </button>
+          <button id="btnSim" class="btn" type="button">Chạy giả lập</button>
+          <button id="btnDisconnect" class="btn btn-danger" type="button" disabled>Ngắt kết nối</button>
+        </div>
 
-const nghi = ms => new Promise(r => setTimeout(r, ms));
+        <div class="conn-status">
+          <span id="statusDot" class="status-dot"></span>
+          <span id="connText">Chưa kết nối thiết bị OBD</span>
+        </div>
+      </div>
 
-async function vongDoc(gui, ten, id) {
-  while (id === phien) {
-    try {
-      const pin = tachPin(await gui("015B"));
-      if (id === phien) hien(pin, ten + "Cập nhật lúc " + new Date().toLocaleTimeString("vi-VN"));
-    } catch (e) {
-      if (id === phien) hien(null, e.message);
-    }
-    await nghi(2000);
-  }
-}
+      <div id="simBar" class="sim-bar">
+        <div>
+          <strong>Đang chạy chế độ Giả lập (Demo)</strong> — Dữ liệu mô phỏng theo thông số thật của dòng xe đang chọn để kiểm thử giao diện &amp; xuất báo cáo.
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label for="simScenario" style="font-weight:600;">Kịch bản:</label>
+          <select id="simScenario" class="select-control">
+            <option value="healthy_drive">Pin khỏe — Đang di chuyển (SoH ~97.6%)</option>
+            <option value="fast_charge">Đang sạc nhanh DC (công suất cao)</option>
+            <option value="aged_battery">Xe chạy nhiều — Pin lão hóa nhẹ (SoH ~84.2%)</option>
+            <option value="cell_imbalance">Cảnh báo pin yếu / Lệch cell (SoH ~74.8%)</option>
+          </select>
+        </div>
+      </div>
 
-$("gia").onclick = () => {
-  let a = 0xC8;
-  vongDoc(async () => "41 5B " + (a > 0 ? a-- : 0).toString(16).padStart(2, "0"), "GIẢ LẬP, không phải số của xe thật. ", ++phien);
-};
+      <div id="specStrip" class="spec-strip">
+        <div class="spec-items" id="specItems"></div>
+        <span id="obdProfileSummary" class="mono" style="font-size:0.78rem;color:var(--text-muted);"></span>
+      </div>
 
-let cong = null, doc = null, ghi = null;
+      <!-- Hero Grid -->
+      <div class="hero-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Trạng thái khối pin cao áp (HV Battery)</h2>
+              <p class="panel-sub" id="lastUpdateText">Chọn nguồn kết nối hoặc chạy giả lập để xem thông số trực tiếp</p>
+            </div>
+            <span id="chargeStateBadge" class="badge badge-neutral">Chờ dữ liệu</span>
+          </div>
 
-// Gửi một lệnh, đọc tới dấu nhắc ">"
-async function guiSerial(lenh) {
-  await ghi.write(new TextEncoder().encode(lenh + "\r"));
-  let chu = "";
-  const hetGio = setTimeout(() => dong(), 8000);
-  try {
-    while (!chu.includes(">")) {
-      const { value, done } = await doc.read();
-      if (done) throw new Error("Adapter không trả lời, hãy kết nối lại");
-      chu += new TextDecoder().decode(value);
-    }
-  } finally {
-    clearTimeout(hetGio);
-  }
-  return chu.replace(">", "");
-}
+          <div class="soc-hero">
+            <div class="gauge-wrap">
+              <svg class="gauge-svg" viewBox="0 0 140 140" aria-hidden="true">
+                <circle class="gauge-track" cx="70" cy="70" r="58"></circle>
+                <circle id="socArc" class="gauge-fill" cx="70" cy="70" r="58" stroke-dasharray="364.42" stroke-dashoffset="364.42"></circle>
+              </svg>
+              <div class="gauge-center">
+                <span id="valSoc" class="gauge-value num">-- %</span>
+                <span class="gauge-label">Mức pin (SoC)</span>
+              </div>
+            </div>
 
-async function dong() {
-  const c = cong, d = doc, g = ghi;
-  cong = doc = ghi = null;
-  try { await d?.cancel(); d?.releaseLock(); g?.releaseLock(); await c?.close(); } catch (e) {}
-}
+            <div class="soc-meta">
+              <div>
+                <div class="meta-stat-label">Độ khỏe pin (SoH)</div>
+                <div id="valSoh" class="meta-stat-val num">-- %</div>
+                <div id="subSoh" class="meta-stat-sub">Ngưỡng bảo hành ≥ 70%</div>
+              </div>
+              <div>
+                <div class="meta-stat-label">Quãng đường ước tính</div>
+                <div id="valRange" class="meta-stat-val num">-- km</div>
+                <div id="subRange" class="meta-stat-sub">Theo chuẩn công bố</div>
+              </div>
+              <div>
+                <div class="meta-stat-label">Công suất tức thời</div>
+                <div id="valPower" class="meta-stat-val num">-- kW</div>
+                <div id="subPower" class="meta-stat-sub">Âm (-) là đang sạc</div>
+              </div>
+              <div>
+                <div class="meta-stat-label">Năng lượng còn lại</div>
+                <div id="valEnergy" class="meta-stat-val num">-- kWh</div>
+                <div id="subEnergy" class="meta-stat-sub">Dung lượng khả dụng</div>
+              </div>
+            </div>
+          </div>
+        </div>
 
-$("that").onclick = async () => {
-  const id = ++phien;
-  if (!navigator.serial) return hien(null, "Trình duyệt này không hỗ trợ kết nối adapter. Dùng Chrome hoặc Edge trên máy tính.");
-  try {
-    await dong();
-    cong = await navigator.serial.requestPort();
-    await cong.open({ baudRate: 38400 });
-    doc = cong.readable.getReader();
-    ghi = cong.writable.getWriter();
-    hien(null, "Đang khởi tạo adapter...");
-    for (const l of ["ATZ", "ATE0", "ATL0", "ATH0", "ATSP0"]) await guiSerial(l);
-    vongDoc(guiSerial, "", id);
-  } catch (e) {
-    await dong();
-    hien(null, "Không kết nối được: " + e.message + (window !== top ? " (Link xem thử này không cho dùng cổng kết nối, hãy mở file index.html trực tiếp bằng Chrome.)" : ""));
-  }
-};
-</script>
+        <div class="panel verdict-box">
+          <div>
+            <div class="verdict-top">
+              <div>
+                <h2 class="panel-title">Đánh giá nhanh sức khỏe pin</h2>
+                <p class="panel-sub">Tự động phân tích từ SoH, độ lệch cell &amp; nhiệt độ</p>
+              </div>
+              <div id="gradeChip" class="grade-chip">--</div>
+            </div>
+            <p id="verdictText" class="verdict-summary" style="margin-top:10px;">
+              Chưa có dữ liệu chẩn đoán. Hãy kết nối adapter OBD hoặc bật Chế độ giả lập để xem báo cáo đánh giá pin.
+            </p>
+          </div>
+
+          <ul class="verdict-list">
+            <li>
+              <span>Độ chai pin (SoH)</span>
+              <strong id="checkSoh" class="badge badge-neutral">Chưa đọc</strong>
+            </li>
+            <li>
+              <span>Cân bằng cell (ΔV)</span>
+              <strong id="checkDelta" class="badge badge-neutral">Chưa đọc</strong>
+            </li>
+            <li>
+              <span>Nhiệt độ khối pin</span>
+              <strong id="checkTemp" class="badge badge-neutral">Chưa đọc</strong>
+            </li>
+            <li>
+              <span>Ắc quy phụ 12V</span>
+              <strong id="check12v" class="badge badge-neutral">Chưa đọc</strong>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 8 Telemetry Tiles -->
+      <div class="metrics-grid">
+        <div class="metric-tile">
+          <div class="metric-head"><span>Điện áp tổng Pack</span><span class="mono">V</span></div>
+          <div id="valVoltage" class="metric-val num">--</div>
+          <div id="subVoltage" class="metric-foot">Danh định: -- V</div>
+        </div>
+
+        <div class="metric-tile">
+          <div class="metric-head"><span>Dòng điện HV</span><span class="mono">A</span></div>
+          <div id="valCurrent" class="metric-val num">--</div>
+          <div id="subCurrent" class="metric-foot">+ Xả · - Sạc</div>
+        </div>
+
+        <div class="metric-tile">
+          <div class="metric-head"><span>Lệch áp Cell (ΔV)</span><span class="mono">mV</span></div>
+          <div id="valDelta" class="metric-val num">--</div>
+          <div class="delta-bar"><div id="deltaBarFill" class="delta-fill" style="width:0%;"></div></div>
+          <div id="subCells" class="metric-foot">Min -- V · Max -- V</div>
+        </div>
+
+        <div class="metric-tile">
+          <div class="metric-head"><span>Nhiệt độ Pin</span><span class="mono">°C</span></div>
+          <div id="valTemp" class="metric-val num">--</div>
+          <div id="subTemp" class="metric-foot">Min -- °C · Max -- °C</div>
+        </div>
+
+        <div class="metric-tile">
+          <div class="metric-head"><span>Ắc quy phụ 12V</span><span class="mono">V</span></div>
+          <div id="val12v" class="metric-val num">--</div>
+          <div class="metric-foot">Bình thường: 12.4 – 14.4 V</div>
+        </div>
+
+        <div class="metric-tile">
+          <div class="metric-head"><span>SoC thực BMS</span><span class="mono">%</span></div>
+          <div id="valSocBms" class="metric-val num">--</div>
+          <div class="metric-foot">Khác với SoC hiển thị (buffer)</div>
+        </div>
+
+        <div class="metric-tile">
+          <div class="metric-head"><span>ODO / Chu kỳ sạc</span><span class="mono">km</span></div>
+          <div id="valOdo" class="metric-val num">--</div>
+          <div id="subCycles" class="metric-foot">Chu kỳ sạc: --</div>
+        </div>
+
+        <div class="metric-tile">
+          <div class="metric-head"><span>Số khung (VIN)</span><span class="mono">ECU</span></div>
+          <div id="valVin" class="metric-val mono" style="font-size:1.05rem;word-break:break-all;">--</div>
+          <div class="metric-foot">Đọc qua 09 02 / 22 F1 90</div>
+        </div>
+      </div>
+
+      <!-- Realtime Chart -->
+      <div class="panel chart-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Biểu đồ thông số thời gian thực</h2>
+            <p class="panel-sub" id="chartStats">Đã ghi 0 mẫu · Tự động lấy mẫu mỗi 2 giây</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <select id="chartMetricSelect" class="select-control" aria-label="Chỉ số phụ trên biểu đồ">
+              <option value="power_kw">Đường phụ: Công suất (kW)</option>
+              <option value="pack_voltage">Đường phụ: Điện áp tổng (V)</option>
+              <option value="temp_max">Đường phụ: Nhiệt độ Max (°C)</option>
+              <option value="cell_delta_mv">Đường phụ: Lệch cell ΔV (mV)</option>
+            </select>
+            <button id="btnPauseChart" class="btn btn-sm" type="button">Tạm dừng</button>
+            <button id="btnClearChart" class="btn btn-sm" type="button">Xóa log</button>
+          </div>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="telemetryChart"></canvas>
+        </div>
+        <div class="chart-legend" style="margin-top:10px;">
+          <span class="legend-item"><span class="legend-swatch" style="background:#0f766e;"></span>Mức pin SoC (%)</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#0284c7;"></span><span id="secondaryLegendLabel">Công suất (kW)</span></span>
+        </div>
+      </div>
+
+      <!-- Export Report -->
+      <div class="panel">
+        <div class="panel-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="panel-title">Xuất biên bản kiểm tra pin</h2>
+            <p class="panel-sub">Tạo ảnh báo cáo chia sẻ qua Zalo hoặc lưu PDF / CSV cho chủ xe &amp; giao dịch mua bán xe cũ</p>
+          </div>
+        </div>
+        <div class="report-bar">
+          <div class="report-inputs">
+            <input id="plateInput" class="input-control" type="text" placeholder="Biển số (VD: 30K-123.45)" style="width:190px;">
+            <input id="noteInput" class="input-control" type="text" placeholder="Ghi chú (VD: Xe zin, check trước mua)" style="width:260px;">
+          </div>
+          <div class="report-actions">
+            <button id="btnExportPng" class="btn btn-primary btn-sm" type="button">Tải ảnh báo cáo (PNG)</button>
+            <button id="btnPrintPdf" class="btn btn-sm" type="button">In / Lưu PDF</button>
+            <button id="btnExportCsv" class="btn btn-sm" type="button">Xuất CSV</button>
+            <button id="btnExportJson" class="btn btn-sm" type="button">Xuất JSON</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: OBD SCANNER & STP CONFIG -->
+    <section id="tab-scanner" class="tab-panel" role="tabpanel">
+      <div class="two-col">
+        <!-- Left: Terminal & Auto-Probe -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">OBD Terminal &amp; Auto-Probe (Chỉ đọc an toàn)</h2>
+              <p class="panel-sub">Tự động chặn toàn bộ lệnh ghi/reset ECU. Dùng để kiểm tra adapter và dò địa chỉ BMS thực tế trên xe VinFast.</p>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <button id="btnAutoProbe" class="btn btn-primary btn-sm" type="button">Chạy Auto-Probe 1 chạm</button>
+            <button id="btnStopProbe" class="btn btn-danger btn-sm" type="button" disabled>Dừng quét</button>
+            <button id="btnExportProbe" class="btn btn-sm" type="button" disabled>Tải log Probe (.json)</button>
+            <button id="btnClearLog" class="btn btn-ghost btn-sm" type="button">Xóa màn hình</button>
+          </div>
+
+          <div class="progress-track">
+            <div id="probeProgress" class="progress-fill"></div>
+          </div>
+          <div id="probeStatus" class="form-hint" style="margin-bottom:10px;">Chưa chạy Auto-Probe. Kết nối adapter ở tab Giám sát Pin trước khi quét.</div>
+
+          <div id="terminalLog" class="terminal-log" aria-live="polite"></div>
+
+          <div class="cmd-row">
+            <input id="cmdInput" class="input-control mono" type="text" placeholder="Nhập lệnh AT hoặc 01xx / 09xx / 22xxxx (VD: 015B, 22F190)">
+            <button id="btnSendCmd" class="btn btn-primary" type="button">Gửi lệnh</button>
+          </div>
+
+          <div class="quick-cmds">
+            <button class="btn btn-sm mono quick-cmd" data-cmd="ATI" type="button">ATI</button>
+            <button class="btn btn-sm mono quick-cmd" data-cmd="ATRV" type="button">ATRV</button>
+            <button class="btn btn-sm mono quick-cmd" data-cmd="ATDP" type="button">ATDP</button>
+            <button class="btn btn-sm mono quick-cmd" data-cmd="0100" type="button">0100</button>
+            <button class="btn btn-sm mono quick-cmd" data-cmd="0140" type="button">0140</button>
+            <button class="btn btn-sm mono quick-cmd" data-cmd="015B" type="button">015B</button>
+            <button class="btn btn-sm mono quick-cmd" data-cmd="0902" type="button">0902 (VIN)</button>
+            <button class="btn btn-sm mono quick-cmd" data-cmd="22F190" type="button">22F190</button>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--border);margin:18px 0 14px;">
+
+          <h3 class="panel-title" style="font-size:0.92rem;margin-bottom:8px;">Quét dải DID UDS (Service 22)</h3>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="scanHeader">CAN TX Header (BMS)</label>
+              <input id="scanHeader" class="input-control mono" type="text" value="7E4" placeholder="VD: 7E4">
+            </div>
+            <div class="form-group">
+              <label for="scanRangeStart">Dải DID (từ – đến, hex)</label>
+              <div style="display:flex;gap:6px;">
+                <input id="scanRangeStart" class="input-control mono" type="text" value="F180" style="width:50%;">
+                <input id="scanRangeEnd" class="input-control mono" type="text" value="F19F" style="width:50%;">
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
+            <button id="btnScanDid" class="btn btn-sm" type="button">Quét dải DID an toàn</button>
+            <span class="form-hint">Tối đa 512 mã/lượt để tránh tải nặng bus CAN.</span>
+          </div>
+        </div>
+
+        <!-- Right: Offline Hex Tester & STP JSON Importer -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Nạp dữ liệu BMS từ STP &amp; Test giải mã Hex</h2>
+              <p class="panel-sub">Áp dụng trực tiếp cấu hình DID cho dòng xe đang chọn và xuất file <span class="mono">xe.json</span> chuẩn để cập nhật repo.</p>
+            </div>
+          </div>
+
+          <h3 class="panel-title" style="font-size:0.9rem;margin-bottom:8px;">1. Kiểm thử công thức giải mã (Offline Hex Decoder)</h3>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="hexCmd">Lệnh gửi (OBD/UDS)</label>
+              <input id="hexCmd" class="input-control mono" type="text" value="22D001">
+            </div>
+            <div class="form-group">
+              <label for="hexResp">Chuỗi Hex xe trả về</label>
+              <input id="hexResp" class="input-control mono" type="text" value="62 D0 01 03 D4">
+            </div>
+            <div class="form-group">
+              <label for="hexByte">Vị trí Byte · Số byte · Hệ số · Bù</label>
+              <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;">
+                <input id="hexByte" class="input-control mono" style="padding:8px 6px;text-align:center;" type="number" value="0" min="0" title="Byte offset">
+                <input id="hexLen" class="input-control mono" style="padding:8px 6px;text-align:center;" type="number" value="2" min="1" max="4" title="Số byte">
+                <input id="hexScale" class="input-control mono" style="padding:8px 6px;text-align:center;" type="number" step="any" value="0.1" title="Hệ số">
+                <input id="hexBias" class="input-control mono" style="padding:8px 6px;text-align:center;" type="number" step="any" value="0" title="Giá trị bù">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="hexFormula">Hoặc công thức (A, B, C...)</label>
+              <input id="hexFormula" class="input-control mono" type="text" placeholder="VD: (A*256+B)*0.1">
+            </div>
+          </div>
+          <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <button id="btnTestDecode" class="btn btn-sm" type="button">Giải mã thử</button>
+            <div id="hexDecodeOutput" class="mono" style="font-size:0.86rem;font-weight:700;color:var(--accent);">Kết quả: --</div>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--border);margin:18px 0 14px;">
+
+          <h3 class="panel-title" style="font-size:0.9rem;margin-bottom:6px;">2. Cấu hình OBD / BMS của xe đang chọn (<span id="editorVehicleName">--</span>)</h3>
+          <p class="form-hint" style="margin:0 0 8px;">Dán khối JSON <span class="mono">obd</span> lấy từ tài liệu STP vào ô dưới, bấm Lưu để dùng ngay trên trình duyệt hoặc Tải file <span class="mono">xe.json</span>.</p>
+          <textarea id="vehicleObdJson" class="input-control" spellcheck="false"></textarea>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btnSaveObdJson" class="btn btn-primary btn-sm" type="button">Lưu &amp; Áp dụng ngay</button>
+            <button id="btnDownloadXeJson" class="btn btn-sm" type="button">Tải toàn bộ xe.json</button>
+            <button id="btnResetObdJson" class="btn btn-ghost btn-sm" type="button">Khôi phục mặc định</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: NO-OBD BATTERY ESTIMATOR & CHARGING CALCULATOR -->
+    <section id="tab-calculator" class="tab-panel" role="tabpanel">
+      <div class="two-col">
+        <!-- Estimator 1: Real-World SoH without OBD -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Ước tính độ chai pin (SoH) không cần OBD</h2>
+              <p class="panel-sub">Tính dung lượng pin thực tế từ hóa đơn sạc tại trụ V-Green hoặc quãng đường chạy thực tế của <strong id="calcModelLabel1">VF 5</strong>.</p>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group full">
+              <label for="sohMethod">Phương pháp ước tính</label>
+              <select id="sohMethod" class="select-control">
+                <option value="charge_session">Theo lượng điện nạp tại trụ sạc (Độ chính xác cao nhất)</option>
+                <option value="drive_range">Theo quãng đường di chuyển thực tế</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="sohStartPct">% Pin bắt đầu</label>
+              <input id="sohStartPct" class="input-control num" type="number" min="0" max="100" value="20">
+            </div>
+            <div class="form-group">
+              <label for="sohEndPct">% Pin kết thúc</label>
+              <input id="sohEndPct" class="input-control num" type="number" min="0" max="100" value="80">
+            </div>
+
+            <div class="form-group" id="groupKwhCharged">
+              <label for="sohKwhCharged">Số kWh trụ sạc báo đã nạp</label>
+              <input id="sohKwhCharged" class="input-control num" type="number" step="0.1" min="0.1" value="22.1">
+            </div>
+            <div class="form-group" id="groupChargeType">
+              <label for="sohChargeEff">Loại sạc (tính hao hụt chuyển đổi)</label>
+              <select id="sohChargeEff" class="select-control">
+                <option value="0.93">Sạc nhanh DC (hiệu suất ~93%)</option>
+                <option value="0.88">Sạc chậm AC / Wallbox (hiệu suất ~88%)</option>
+                <option value="1.00">Không trừ hao hụt (100%)</option>
+              </select>
+            </div>
+
+            <div class="form-group" id="groupDriveKm" style="display:none;">
+              <label for="sohDriveKm">Quãng đường đã đi (km)</label>
+              <input id="sohDriveKm" class="input-control num" type="number" step="1" min="1" value="185">
+            </div>
+            <div class="form-group" id="groupDriveCond" style="display:none;">
+              <label for="sohDriveFactor">Điều kiện vận hành thực tế</label>
+              <select id="sohDriveFactor" class="select-control">
+                <option value="0.92">Đô thị êm ái (hệ số 0.92 so với chuẩn)</option>
+                <option value="0.85" selected>Hỗn hợp điều hòa (hệ số 0.85)</option>
+                <option value="0.75">Cao tốc 100–120 km/h (hệ số 0.75)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="calc-result">
+            <div class="calc-result-grid">
+              <div>
+                <div class="calc-kpi-label">SoH ước tính</div>
+                <div id="estSohVal" class="calc-kpi-val num" style="color:var(--good);">-- %</div>
+              </div>
+              <div>
+                <div class="calc-kpi-label">Dung lượng khả dụng thực</div>
+                <div id="estUsableVal" class="calc-kpi-val num">-- kWh</div>
+              </div>
+              <div>
+                <div class="calc-kpi-label">Quãng đường đầy 100% ước tính</div>
+                <div id="estFullRangeVal" class="calc-kpi-val num">-- km</div>
+              </div>
+              <div>
+                <div class="calc-kpi-label">Đánh giá so với bảo hành 70%</div>
+                <div id="estSohVerdict" style="font-size:0.92rem;font-weight:700;margin-top:4px;">--</div>
+              </div>
+            </div>
+            <p id="estSohTip" class="form-hint" style="margin:10px 0 0;">
+              Mẹo: Nên đo ở lượt sạc liền mạch với biên độ ≥ 50% (ví dụ từ 20% lên 80%) để sai số nhỏ nhất.
+            </p>
+          </div>
+        </div>
+
+        <!-- Estimator 2: Charging Time & Cost -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Tính thời gian &amp; chi phí sạc (V-Green / Tại nhà)</h2>
+              <p class="panel-sub">Tự động áp trần công suất sạc tối đa của <strong id="calcModelLabel2">VF 5</strong> và mô phỏng giảm dòng từ 80%–100%.</p>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="chgFrom">% Pin hiện tại</label>
+              <input id="chgFrom" class="input-control num" type="number" min="0" max="99" value="20">
+            </div>
+            <div class="form-group">
+              <label for="chgTo">% Pin mục tiêu</label>
+              <input id="chgTo" class="input-control num" type="number" min="1" max="100" value="80">
+            </div>
+            <div class="form-group">
+              <label for="chgPower">Nguồn sạc / Công suất trụ</label>
+              <select id="chgPower" class="select-control">
+                <option value="2.2|ac">Sạc di động theo xe (2.2 kW AC)</option>
+                <option value="7.4|ac">Wallbox 1 pha tại nhà (7.4 kW AC)</option>
+                <option value="11|ac">Wallbox 3 pha (11 kW AC)</option>
+                <option value="30|dc">Trụ nhanh V-Green DC 30 kW</option>
+                <option value="60|dc" selected>Trụ nhanh V-Green DC 60 kW</option>
+                <option value="120|dc">Trụ siêu nhanh V-Green DC 120 kW</option>
+                <option value="150|dc">Trụ siêu nhanh DC 150 kW+</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="chgPrice">Đơn giá điện (VNĐ / kWh)</label>
+              <input id="chgPrice" class="input-control num" type="number" step="50" min="0" value="3858">
+            </div>
+          </div>
+
+          <div class="quick-cmds" style="margin-top:8px;">
+            <button class="btn btn-sm price-preset" data-price="3858" type="button">V-Green (3.858đ)</button>
+            <button class="btn btn-sm price-preset" data-price="3150" type="button">Điện nhà bậc 5 (3.150đ)</button>
+            <button class="btn btn-sm price-preset" data-price="0" type="button">Miễn phí sạc (0đ)</button>
+          </div>
+
+          <div class="calc-result">
+            <div class="calc-result-grid">
+              <div>
+                <div class="calc-kpi-label">Thời gian sạc ước tính</div>
+                <div id="chgTimeVal" class="calc-kpi-val num" style="color:var(--accent);">--</div>
+              </div>
+              <div>
+                <div class="calc-kpi-label">Chi phí lần sạc</div>
+                <div id="chgCostVal" class="calc-kpi-val num">-- đ</div>
+              </div>
+              <div>
+                <div class="calc-kpi-label">Điện năng cần nạp (gồm hao hụt)</div>
+                <div id="chgKwhVal" class="calc-kpi-val num">-- kWh</div>
+              </div>
+              <div>
+                <div class="calc-kpi-label">Tiết kiệm so với xe xăng (~7L/100km)</div>
+                <div id="chgSaveVal" class="calc-kpi-val num" style="color:var(--good);">-- đ</div>
+              </div>
+            </div>
+            <p id="chgNote" class="form-hint" style="margin:10px 0 0;"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: GUIDE & MODELS TABLE -->
+    <section id="tab-guide" class="tab-panel" role="tabpanel">
+      <div class="guide-grid">
+        <div class="panel">
+          <h3 class="panel-title">1. USB / Bluetooth Serial (Máy tính)</h3>
+          <p class="panel-sub" style="margin-top:6px;">
+            Dùng Chrome hoặc Edge trên Windows/macOS. Cắm adapter ELM327 USB hoặc ghép đôi Bluetooth cổ điển (SPP), sau đó bấm <strong>USB / BT Serial</strong>. Ứng dụng tự dò tốc độ baud (38400 / 115200 / 9600).
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">2. Bluetooth BLE (Android / Laptop)</h3>
+          <p class="panel-sub" style="margin-top:6px;">
+            Hỗ trợ trực tiếp Web Bluetooth trên Chrome Android, Windows, macOS với các adapter BLE phổ biến (Vgate iCar Pro BLE 4.0, Veepeak BLE+, OBDLink CX, Konnwei BLE). <em>Lưu ý: Safari iOS chưa hỗ trợ Web Bluetooth.</em>
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">3. Adapter Wi-Fi qua Python Bridge</h3>
+          <p class="panel-sub" style="margin-top:6px;">
+            Với adapter ELM327 Wi-Fi (hoặc khi cần giữ kết nối ổn định trên máy tính), chạy lệnh bên dưới rồi bấm nút <strong>Wi-Fi / Python Bridge</strong> trên web:
+          </p>
+          <pre class="code-block">pip3 install pyserial
+python3 obd_pin.py --cong socket://192.168.0.10:35000 --web</pre>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:18px;">
+        <h3 class="panel-title">Khuyến nghị chọn adapter OBD2 &amp; An toàn xe điện</h3>
+        <ul style="margin:10px 0 0;padding-left:18px;font-size:0.88rem;color:var(--text-secondary);line-height:1.7;">
+          <li><strong>Tuyệt đối an toàn (Chỉ đọc):</strong> Cả Web App lẫn <span class="mono">obd_pin.py</span> đều khóa cứng chỉ cho phép gửi lệnh <span class="mono">AT</span>, <span class="mono">01xx</span>, <span class="mono">03</span>, <span class="mono">09xx</span>, <span class="mono">1902xx</span> và <span class="mono">22xxxx</span>. Không thể xóa lỗi, không thể ghi cấu hình hay can thiệp BMS.</li>
+          <li><strong>Tránh ELM327 v2.1 giá rẻ nhái:</strong> Các cục xanh dương v2.1 nhái thường cắt bỏ lệnh <span class="mono">ATSH</span> và tách khung ISO-TP nên không đọc được UDS BMS. Nên chọn <strong>ELM327 v1.5 chip PIC18F25K80</strong>, <strong>Vgate iCar Pro BLE 4.0</strong>, <strong>Veepeak OBDCheck BLE+</strong> hoặc <strong>OBDLink CX/MX+</strong>.</li>
+          <li><strong>Bật xe ở chế độ READY / IG-ON:</strong> Nhiều ECU BMS trên xe điện sẽ ngủ khi tắt máy và chỉ trả lời OBD khi xe ở trạng thái bật nguồn hoặc đang cắm sạc.</li>
+        </ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Danh sách thông số pin &amp; trạng thái OBD theo dòng xe</h2>
+            <p class="panel-sub">Đọc tự động từ file <span class="mono">xe.json</span></p>
+          </div>
+        </div>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Dòng xe</th>
+                <th>Pin tổng / Khả dụng</th>
+                <th>Hóa học</th>
+                <th>Điện áp / Cell</th>
+                <th>Quãng đường</th>
+                <th>Sạc DC max</th>
+                <th>Trạng thái OBD</th>
+              </tr>
+            </thead>
+            <tbody id="modelsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Python Bridge Modal -->
+  <div id="bridgeModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bridgeModalTitle">
+    <div class="modal-card">
+      <div class="panel-header" style="margin-bottom:10px;">
+        <h2 id="bridgeModalTitle" class="panel-title">Kết nối Python Bridge (Wi-Fi / USB)</h2>
+        <button id="btnCloseBridgeModal" class="btn btn-ghost btn-sm" type="button">Đóng</button>
+      </div>
+      <p class="panel-sub" style="margin-bottom:12px;">
+        Khởi chạy <span class="mono">obd_pin.py --web</span> trên máy tính (hỗ trợ cả adapter Wi-Fi <span class="mono">socket://192.168.0.10:35000</span> hoặc <span class="mono">--gia-lap</span>), sau đó kết nối tới địa chỉ dưới đây:
+      </p>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label for="bridgeUrlInput">Địa chỉ Bridge Server</label>
+        <input id="bridgeUrlInput" class="input-control mono" type="url" value="http://127.0.0.1:8765">
+      </div>
+      <pre class="code-block" style="margin-bottom:14px;">python3 obd_pin.py --cong socket://192.168.0.10:35000 --web</pre>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="btnCancelBridge" class="btn btn-sm" type="button">Hủy</button>
+        <button id="btnConnectBridge" class="btn btn-primary btn-sm" type="button">Kết nối ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

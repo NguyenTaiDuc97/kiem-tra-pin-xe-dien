@@ -1,0 +1,17 @@
+{
+  "name": "EV Battery Check — Kiểm tra pin xe điện OBD",
+  "short_name": "Pin Xe Điện",
+  "description": "Công cụ đọc thông số pin xe điện VinFast qua OBD ELM327 (USB, Bluetooth BLE, Wi-Fi), dò mã BMS UDS và ước tính độ chai pin.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0f14",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

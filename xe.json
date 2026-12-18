@@ -1,15 +1,366 @@
 {
-  "VF 2 / Minio Green": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF 3": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF 5 / Herio Green": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF 6": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF 7": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF 8 (2022-2026)": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF 8 (đời 2026)": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF 9": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF e34 / Nerio Green": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF MPV 7 / Limo Green": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "EC Van": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "VF Wild": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false},
-  "Lạc Hồng 900 LX": {"header": null, "did": null, "byte": 0, "so_byte": 1, "he_so": 1.0, "bu": 0.0, "da_thu_xe_that": false}
+  "VF 2 / Minio Green": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "Mini EV / Dịch vụ đô thị",
+      "battery_kwh": 14.7,
+      "usable_kwh": 13.8,
+      "chemistry": "LFP",
+      "nominal_v": 307,
+      "cells_series": 96,
+      "range_km": 170,
+      "range_standard": "NEDC",
+      "max_dc_kw": 12,
+      "max_ac_kw": 3.3,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF 3": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "Mini SUV đô thị",
+      "battery_kwh": 18.64,
+      "usable_kwh": 17.8,
+      "chemistry": "LFP",
+      "nominal_v": 307,
+      "cells_series": 96,
+      "range_km": 210,
+      "range_standard": "NEDC",
+      "max_dc_kw": 36,
+      "max_ac_kw": 3.3,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF 5 / Herio Green": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "A-SUV",
+      "battery_kwh": 37.23,
+      "usable_kwh": 35.5,
+      "chemistry": "LFP",
+      "nominal_v": 332,
+      "cells_series": 104,
+      "range_km": 326,
+      "range_standard": "NEDC",
+      "max_dc_kw": 60,
+      "max_ac_kw": 6.6,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF 6": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "B-SUV",
+      "battery_kwh": 59.6,
+      "usable_kwh": 56.5,
+      "chemistry": "LFP",
+      "nominal_v": 350,
+      "cells_series": 108,
+      "range_km": 480,
+      "range_standard": "NEDC",
+      "max_dc_kw": 110,
+      "max_ac_kw": 7.2,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF 7": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "C-SUV (Eco 59.6 / Plus 75.3 kWh)",
+      "battery_kwh": 75.3,
+      "usable_kwh": 71.0,
+      "chemistry": "LFP/NMC",
+      "nominal_v": 360,
+      "cells_series": 104,
+      "range_km": 431,
+      "range_standard": "WLTP",
+      "max_dc_kw": 130,
+      "max_ac_kw": 11,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF 8 (2022-2026)": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "D-SUV (CATL / SDI 87.7 kWh)",
+      "battery_kwh": 87.7,
+      "usable_kwh": 82.0,
+      "chemistry": "NMC/LFP",
+      "nominal_v": 400,
+      "cells_series": 108,
+      "range_km": 471,
+      "range_standard": "WLTP",
+      "max_dc_kw": 150,
+      "max_ac_kw": 11,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF 8 (đời 2026)": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "D-SUV (Bản nâng cấp 2026)",
+      "battery_kwh": 87.7,
+      "usable_kwh": 83.5,
+      "chemistry": "LFP/NMC",
+      "nominal_v": 400,
+      "cells_series": 108,
+      "range_km": 485,
+      "range_standard": "WLTP",
+      "max_dc_kw": 160,
+      "max_ac_kw": 11,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF 9": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "E-SUV (CATL 123 kWh)",
+      "battery_kwh": 123.0,
+      "usable_kwh": 117.0,
+      "chemistry": "NMC",
+      "nominal_v": 400,
+      "cells_series": 108,
+      "range_km": 626,
+      "range_standard": "WLTP",
+      "max_dc_kw": 160,
+      "max_ac_kw": 11,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF e34 / Nerio Green": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "C-SUV đô thị",
+      "battery_kwh": 41.9,
+      "usable_kwh": 39.8,
+      "chemistry": "LFP",
+      "nominal_v": 345,
+      "cells_series": 108,
+      "range_km": 318.6,
+      "range_standard": "NEDC",
+      "max_dc_kw": 60,
+      "max_ac_kw": 6.6,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF MPV 7 / Limo Green": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "MPV 7 chỗ",
+      "battery_kwh": 60.13,
+      "usable_kwh": 57.5,
+      "chemistry": "LFP",
+      "nominal_v": 350,
+      "cells_series": 108,
+      "range_km": 450,
+      "range_standard": "NEDC",
+      "max_dc_kw": 80,
+      "max_ac_kw": 11,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "EC Van": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "Xe tải van điện đô thị",
+      "battery_kwh": 17.0,
+      "usable_kwh": 16.0,
+      "chemistry": "LFP",
+      "nominal_v": 307,
+      "cells_series": 96,
+      "range_km": 150,
+      "range_standard": "NEDC",
+      "max_dc_kw": 19.4,
+      "max_ac_kw": 3.3,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "VF Wild": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "Bán tải điện (Concept/Sắp ra mắt)",
+      "battery_kwh": 100.0,
+      "usable_kwh": 95.0,
+      "chemistry": "NMC/LFP",
+      "nominal_v": 400,
+      "cells_series": 108,
+      "range_km": 500,
+      "range_standard": "WLTP",
+      "max_dc_kw": 160,
+      "max_ac_kw": 11,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  },
+  "Lạc Hồng 900 LX": {
+    "header": null,
+    "did": null,
+    "byte": 0,
+    "so_byte": 1,
+    "he_so": 1.0,
+    "bu": 0.0,
+    "da_thu_xe_that": false,
+    "specs": {
+      "segment": "SUV hạng sang cỡ lớn",
+      "battery_kwh": 123.0,
+      "usable_kwh": 117.0,
+      "chemistry": "NMC",
+      "nominal_v": 400,
+      "cells_series": 108,
+      "range_km": 595,
+      "range_standard": "WLTP",
+      "max_dc_kw": 160,
+      "max_ac_kw": 11,
+      "warranty_soh_min": 70
+    },
+    "obd": {
+      "protocol": "ATSP6",
+      "tx_header": null,
+      "rx_filter": null,
+      "pids": {}
+    }
+  }
 }
