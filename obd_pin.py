@@ -11,6 +11,7 @@ Mặc định đọc PID chuẩn 01 5B. Nếu xe không hỗ trợ, cần địa
 của hãng:  --header 7E4 --did XXXX --byte 0 --so-byte 1 --he-so 0.5
 """
 import argparse
+import csv
 import json
 import pathlib
 import re
@@ -71,6 +72,8 @@ class GiaLap:
         if lenh == "015B":
             self.pin = max(0, self.pin - 1)
             return f"41 5B {self.pin:02X}\r"
+        if lenh == "03":
+            return "43 01 0A 7D\r"
         return "OK\r"
 
 
@@ -150,11 +153,15 @@ TRANG = """<!DOCTYPE html><meta charset="utf-8"><title>Kiểm tra pin xe điện
 <select id="xe" style="font-size:18px"></select>
 <div id="so" style="font-size:96px;font-weight:bold;margin:24px">-- %</div>
 <div id="tt">Đang đọc...</div>
+<p id="ghi"></p>
 <script>
+const MAY = __XE_MAY__;
 const xe = document.getElementById("xe"), so = document.getElementById("so"), tt = document.getElementById("tt");
 for (const t of ["", ...__DS_XE__]) xe.add(new Option(t || "Chọn dòng xe", t));
 xe.value = __XE__;
-xe.onchange = () => { so.textContent = "-- %"; };
+const ghi = document.getElementById("ghi");
+xe.onchange = () => { so.textContent = "-- %"; ghi.textContent = MAY.includes(xe.value) ? "Xe máy điện: chưa hỗ trợ đọc xe thật. Cổng chẩn đoán có thể không phải OBD-II nên ELM327 có thể không kết nối được." : ""; };
+xe.onchange();
 async function doc() {
   try {
     const d = await (await fetch("/pin?xe=" + encodeURIComponent(xe.value))).json();
@@ -170,12 +177,38 @@ doc();
 </script>"""
 
 
+def doc_ma_loi(xe):
+    """Đọc mã lỗi đã lưu (OBD service 03, xe dùng CAN). Chỉ đọc, không xóa lỗi."""
+    tra_loi = xe.gui("03")
+    ban_tin = [t for t in tach_byte(tra_loi) if len(t) >= 2 and t[0] == 0x43]
+    if not ban_tin:  # không trả lời KHÔNG có nghĩa là xe không lỗi
+        raise LoiOBD(f"Không hộp điều khiển nào trả lời lệnh đọc lỗi: {tra_loi.strip()!r}")
+    ma = []
+    for t in ban_tin:
+        for i in range(2, 2 + t[1] * 2, 2):
+            cap = t[i:i + 2]
+            if len(cap) < 2:
+                raise LoiOBD(f"Dữ liệu mã lỗi bị thiếu: {t.hex(' ')}")
+            ma.append("PCBU"[cap[0] >> 6] + f"{cap[0] & 0x3F:02X}{cap[1]:02X}")
+    return ma
+
+
+def tra_ten_loi(ma):
+    """Tra tên trong các file du_lieu_noi_bo/*.csv (không đưa lên repo công khai)."""
+    ten = []
+    for f in sorted(FILE_XE.parent.glob("du_lieu_noi_bo/*.csv")):
+        with f.open(encoding="utf-8-sig", newline="") as tep:
+            ten += [f"{d['ecu']}: {d['ten']} (-{d['ftb']})" for d in csv.DictReader(tep) if d["ma"] == ma]
+    return ten
+
+
 def chay_web(xe, a, ds_xe):
     """Màn hình hiển thị chạy trên trình duyệt, chỉ mở cho chính máy này."""
     goc = {k: getattr(a, k) for k in CAU_HINH}
     dang_chon = [a.xe or ""]
     trang = (TRANG.replace("__TIEU_DE__", "GIẢ LẬP - số không phải của xe thật" if a.gia_lap else "Phần trăm pin")
              .replace("__DS_XE__", json.dumps(list(ds_xe), ensure_ascii=False))
+             .replace("__XE_MAY__", json.dumps([t for t, c in ds_xe.items() if c["loai"] == "xe máy"], ensure_ascii=False))
              .replace("__XE__", json.dumps(a.xe or "", ensure_ascii=False)))
 
     class XuLy(BaseHTTPRequestHandler):
@@ -232,6 +265,7 @@ def main():
     p.add_argument("--bu", type=float, default=0.0)
     p.add_argument("--xe", help="dòng xe, xem --ds-xe")
     p.add_argument("--ds-xe", action="store_true", help="liệt kê các dòng xe")
+    p.add_argument("--ma-loi", action="store_true", help="đọc mã lỗi rồi thoát")
     a = p.parse_args()
     ds_xe = doc_ds_xe()
     if a.ds_xe:
@@ -242,6 +276,8 @@ def main():
         if a.xe not in ds_xe:
             p.error("không có dòng xe này, xem --ds-xe")
         # tham số gõ tay vẫn được ưu tiên hơn cấu hình trong xe.json
+        if ds_xe[a.xe]["loai"] == "xe máy":
+            print("Xe máy điện: chưa hỗ trợ đọc xe thật. Cổng chẩn đoán có thể không phải OBD-II nên ELM327 có thể không kết nối được.", file=sys.stderr)
         p.set_defaults(**{k: ds_xe[a.xe][k] for k in CAU_HINH})
         a = p.parse_args()
     if not (a.cong or a.gia_lap):
@@ -252,6 +288,13 @@ def main():
     try:
         xe = GiaLap() if a.gia_lap else ELM327(a.cong, a.baud)
         khoi_tao(xe, a.header)
+        if a.ma_loi:
+            ds_ma = doc_ma_loi(xe)
+            if not ds_ma:
+                print("Các hộp đã trả lời không báo mã lỗi nào.")
+            for ma in ds_ma:
+                print(ma, "|", "; ".join(tra_ten_loi(ma)) or "chưa có trong bảng tra")
+            return
         if not a.did and not ho_tro_5b(xe):
             print("Cảnh báo: xe không khai báo hỗ trợ PID 01 5B, vẫn thử đọc.",
                   file=sys.stderr)
